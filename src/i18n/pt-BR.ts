@@ -15,6 +15,7 @@ export const ptBR = {
   stages: { frames: "Frames", masks: "Recorte", poses: "Poses", train: "Treino" },
   /** Stage strip titles. */
   stageTitles: { frames: "Frames", masks: "Recorte", poses: "Poses de câmera", train: "Treino do splat" },
+  stageTitleImpostor: "Impostor (profundidade)",
 
   common: {
     cancel: "Cancelar",
@@ -45,6 +46,7 @@ export const ptBR = {
     maskSource: "máscara anexada",
     webPoses: "AKAZE · WebGPU · SfM incremental",
     webPosesColmap: "COLMAP · SIFT · mapeador global",
+    webImpostor: "Impostor · WebGPU",
     webgpuChrome: "Chrome ou Edge com WebGPU",
     webgpuBrowser: "navegador com WebGPU",
     download: (what?: string) => `Baixar${what ? ` ${what}` : ""}`,
@@ -126,6 +128,11 @@ export const ptBR = {
     estimatorColmap: "COLMAP",
     estimatorAkazeHint: "features AKAZE e reconstrução incremental; usa menos memória",
     estimatorColmapHint: "SIFT e mapeador global do COLMAP; mais estável em vídeos orbitais de IA, usa mais memória",
+    trainMethod: "Resultado",
+    trainMethodBrush: "Gaussian splat",
+    trainMethodImpostor: "Impostor",
+    trainMethodBrushHint: "treina um splat com o Brush; leva minutos, exporta .ply/.sog/malha",
+    trainMethodImpostorHint: "desenha direto dos frames com profundidade por pixel, em segundos e sem treino; exige o recorte",
     matchWindow: "Vizinhos casados",
     closedLoop: "Órbita fechada (360°)",
     closedLoopHint: "casa o fim com o começo",
@@ -142,6 +149,13 @@ export const ptBR = {
     poseCheckAlwaysHint: "corrige as poses mesmo quando a verificação passa; costuma melhorar um pouco qualquer orbit",
     poseCheckNeedsMasks: "precisa do recorte (máscaras) ligado",
     training: "Treino (Brush)",
+    impostor: "Impostor",
+    impostorMaxSide: "Resolução máx.",
+    impostorMaxSideHint: "lado maior por vista; mais = mais detalhe e memória",
+    impostorRefines: "Passadas de refino",
+    impostorRefinesHint: "0 = só o invólucro (mais rápido)",
+    impostorEdgeFill: "Preencher bordas",
+    impostorEdgeFillHint: "leva a profundidade à borda suave do recorte (cabelo, franjas); sem isso elas somem",
     steps: "Passos",
     shDegree: "Grau SH",
     maxSplats: "Máx. splats",
@@ -159,6 +173,7 @@ export const ptBR = {
     enableMasks: "Ative o recorte do sujeito",
     needsPoses: "Requer poses (e recortes, se ativados)",
     run: "Gerar splat",
+    runImpostor: "Gerar impostor",
   },
 
   masks: {
@@ -307,6 +322,8 @@ export const ptBR = {
     button: "Compartilhar",
     intro: (size: string) =>
       `Envia este arquivo (${size}) para a nuvem e gera um link privado que abre o splat no navegador, no celular ou em óculos de VR. Só quem tiver o link vê, e ele expira sozinho.`,
+    introImpostor: (size: string) =>
+      `Envia este arquivo (${size}) para a nuvem e gera um link privado que abre o impostor no navegador, no celular ou em óculos de VR. Só quem tiver o link vê, e ele expira sozinho.`,
     create: "Gerar link",
     uploading: (pct: number) => `Enviando… ${pct}%`,
     copy: "Copiar",
@@ -458,6 +475,7 @@ export const ptBR = {
     camerasTitle: "Clique num ponto para ver o frame daquela câmera",
     lockAngle: "Travar ângulo",
     lockAngleTitle: "Limita a altura da câmera às regiões que o vídeo filmou",
+    impostor: "Impostor",
     anchor: "Âncora",
     anchorTitle: "Mostra o ponto em volta do qual a câmera gira; arraste os eixos para ancorá-lo em outro lugar",
     guide: "Enquadrar",
@@ -664,6 +682,20 @@ export const ptBR = {
   },
 
   /** Progress messages (backend and reducer), by `Msg` key. */
+  impostorExport: {
+    title: "Exportar impostor",
+    format: "Formato",
+    compact: "Compacto",
+    gpu: "Pronto para GPU",
+    compactHint: ".ovz: WebP por página, menor em disco; o visualizador comprime para a GPU ao abrir",
+    gpuHint: ".ovi: já em BC7 (desktop) e ASTC (Quest e celulares); maior, mas carrega direto na GPU",
+    run: "Exportar impostor",
+    running: "Exportando…",
+    done: (size: string, secs: string) => `${size} em ${secs} s`,
+    download: "Baixar",
+    openViewer: "Abrir no visualizador",
+    failed: (e: string) => `Falhou: ${e}`,
+  },
   msg: {
     "stage.saved": () => "Resultado salvo no projeto",
     "stage.queued": () => "Na fila",
@@ -721,6 +753,11 @@ export const ptBR = {
     "train.loadingNamed": (a: Args) => `Carregando ${a.name} na GPU`,
     "train.step": (a: Args) => `Passo ${a.iter}/${a.total} · ${fmtCount(Number(a.splats))} splats`,
     "train.done": () => "Treino concluído",
+    "impostor.loading": (a: Args) => `Lendo frames e recortes ${a.i}/${a.n}`,
+    "impostor.hull": (a: Args) => (a.i != null ? `Invólucro visual ${a.i}/${a.n}` : "Esculpindo o invólucro visual"),
+    "impostor.refine": (a: Args) => `Profundidade por cor ${a.i}/${a.n}`,
+    "impostor.packing": () => "Empacotando as vistas",
+    "impostor.done": (a: Args) => `Impostor pronto · ${a.n} vistas`,
 
     "retouch.dataset": (a: Args) => `Montando o dataset do retoque ${a.i}/${a.n}`,
     "retouch.restoredFrames": (a: Args) => `Lendo os frames restaurados ${a.i}/${a.n}`,

@@ -33,6 +33,8 @@ export const layout = (root: string) => ({
   alpha: `${root}/dataset_alpha`,
   training: `${root}/training`,
   finalPly: `${root}/splat.ply`,
+  /** Impostor view set: views.json, color.bin, depth.bin. */
+  impostor: `${root}/impostor`,
   exports: `${root}/export`,
   /** Retouch clips, one per folder (retouch/<id>/clip.json…). */
   retouch: `${root}/retouch`,
@@ -53,6 +55,7 @@ export const emptyState = (): ProjectState => ({
   masksDir: null,
   poses: null,
   finalPly: null,
+  impostor: null,
   lastPsnr: null,
   lastExport: null,
   retouch: null,
@@ -87,6 +90,7 @@ export async function openProject(root: string): Promise<ProjectState> {
       s.retouch = null;
     }
   }
+  if (s.impostor && !(await exists(`${s.impostor}/views.json`))) s.impostor = null;
   for (const p of [s.finalPly, s.lastExport?.path])
     if (p) {
       try {

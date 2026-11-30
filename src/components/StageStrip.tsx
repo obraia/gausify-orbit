@@ -1,4 +1,4 @@
-import type { MaskOptions, PoseCheckStats, PoseEstimator, Stage } from "../lib/api";
+import type { MaskOptions, PoseCheckStats, PoseEstimator, Stage, TrainMethod } from "../lib/api";
 import { stageToolLabels } from "../lib/platform";
 import type { JobState, StageState } from "../lib/job";
 import { fmtCount, fmtDuration as fmtSecs } from "../lib/format";
@@ -114,6 +114,7 @@ export function StageStrip({
   masks: maskOpts,
   images,
   estimator,
+  method,
   blocked,
   busy,
   onRunStage,
@@ -126,6 +127,8 @@ export function StageStrip({
   images?: boolean;
   /** Camera estimator chosen in the settings (the poses stage's tool label). */
   estimator?: PoseEstimator;
+  /** Training method chosen in the settings (the train stage's tool label). */
+  method?: TrainMethod;
   /** Why each stage can't run on its own right now; null = it can. */
   blocked: Record<Stage, string | null>;
   /** Something else holds the pipeline (another batch item, a retouch). */
@@ -136,7 +139,7 @@ export function StageStrip({
   const { t, tm } = useI18n();
   const tl = t.stageStrip;
   const { stages, frames, masks, poses, train, evals } = job;
-  const labels = stageToolLabels(t, maskOpts, images, estimator);
+  const labels = stageToolLabels(t, maskOpts, images, estimator, method);
 
   const rejected = frames.filter((f) => f.rejected).length;
   const medianSharp = (() => {
@@ -160,7 +163,7 @@ export function StageStrip({
           <div key={st} className={`stage stage-${s.status}`}>
             <div className="stage-head">
               <StatusDot status={s.status} />
-              <span className="stage-title">{t.stageTitles[st]}</span>
+              <span className="stage-title">{st === "train" && method === "impostor" ? t.stageTitleImpostor : t.stageTitles[st]}</span>
               <span className="stage-tool">{labels[st]}</span>
               {s.seconds != null && <span className="stage-time mono">{fmtSecs(s.seconds)}</span>}
               <StageButton

@@ -1,5 +1,5 @@
 import { useRef, type ReactNode } from "react";
-import { fileUrl, type ImageSet, type MaskOptions, type MaskSource, type MaskSourceOf, type PoseCheckMode, type PoseEstimator, type Settings, type Stage, type SubjectPrompt, type VideoInfo } from "../lib/api";
+import { fileUrl, type ImageSet, type MaskOptions, type MaskSource, type MaskSourceOf, type PoseCheckMode, type PoseEstimator, type ImpostorSettings, type Settings, type TrainMethod, type Stage, type SubjectPrompt, type VideoInfo } from "../lib/api";
 import { promptInTrim } from "../lib/prompt";
 import { PRESETS, REDUCE_HAZE_WEIGHT, type PresetId } from "../lib/presets";
 import { Field, NumField, Segmented, Toggle } from "./fields";
@@ -43,6 +43,12 @@ interface Props {
   /** Camera estimator (stored apart from the quality presets). */
   estimator: PoseEstimator;
   onEstimator: (e: PoseEstimator) => void;
+  /** Training method: Brush splat or impostor (stored apart from the quality presets). */
+  trainMethod: TrainMethod;
+  onTrainMethod: (m: TrainMethod) => void;
+  /** Impostor build settings (stored apart from the quality presets). */
+  impostorSettings: ImpostorSettings;
+  onImpostorSettings: (s: ImpostorSettings) => void;
   /** Pose check (stored apart from the quality presets). */
   poseCheck: PoseCheckMode;
   onPoseCheck: (m: PoseCheckMode) => void;
@@ -276,6 +282,17 @@ export function Sidebar(p: Props) {
             {p.queue && <span className="muted small">{ts.batch.sharedQuality}</span>}
             {p.preset === "custom" && <span className="badge">{ts.custom}</span>}
           </header>
+          <Field label={ts.trainMethod} hint={p.trainMethod === "impostor" ? ts.trainMethodImpostorHint : ts.trainMethodBrushHint}>
+            <Segmented
+              value={p.trainMethod}
+              options={[
+                { value: "brush", label: ts.trainMethodBrush },
+                { value: "impostor", label: ts.trainMethodImpostor },
+              ]}
+              onChange={p.onTrainMethod}
+              disabled={settingsLocked}
+            />
+          </Field>
           <div className="presets">
             {PRESETS.map((pr) => (
               <button
@@ -350,37 +367,57 @@ export function Sidebar(p: Props) {
                 />
               </Field>
 
-              <h3>{ts.training}</h3>
-              <div className="grid2">
-                <NumField label={ts.steps} value={s.train.totalSteps} min={1000} max={100000} step={1000}
-                  onChange={(v) => set("train", { totalSteps: v })} />
-                <NumField label={ts.shDegree} hint="0–3" value={s.train.shDegree} min={0} max={3}
-                  onChange={(v) => set("train", { shDegree: v })} />
-                <NumField label={ts.maxSplats} value={s.train.maxSplats / 1e6} min={0.1} max={10} step={0.1} suffix="M"
-                  onChange={(v) => set("train", { maxSplats: Math.round(v * 1e6) })} />
-                <NumField label={ts.maxResolution} value={s.train.maxResolution} min={480} max={3840} step={160} suffix="px"
-                  onChange={(v) => set("train", { maxResolution: v })} />
-                <NumField label={ts.previewEvery} value={s.train.exportEvery} min={500} max={20000} step={500} suffix={ts.stepsSuffix}
-                  onChange={(v) => set("train", { exportEvery: v })} />
-              </div>
-              <Toggle
-                label={ts.ssim}
-                hint={ts.ssimHint}
-                checked={s.train.ssimWeight > 0}
-                onChange={(v) => set("train", { ssimWeight: v ? 0.2 : 0 })}
-              />
-              <Toggle
-                label={ts.reduceHaze}
-                hint={ts.reduceHazeHint}
-                checked={(s.train.depthDistortionWeight ?? 0) > 0}
-                onChange={(v) => set("train", { depthDistortionWeight: v ? REDUCE_HAZE_WEIGHT : undefined })}
-              />
-              <Toggle
-                label={ts.psnr}
-                hint={ts.psnrHint}
-                checked={s.train.evalSplitEvery > 0}
-                onChange={(v) => set("train", { evalSplitEvery: v ? 16 : 0 })}
-              />
+              {p.trainMethod === "impostor" ? (
+                <>
+                  <h3>{ts.impostor}</h3>
+                  <div className="grid2">
+                    <NumField label={ts.impostorMaxSide} hint={ts.impostorMaxSideHint} value={p.impostorSettings.maxSide} min={256} max={4096} step={64} suffix="px"
+                      onChange={(v) => p.onImpostorSettings({ ...p.impostorSettings, maxSide: v })} />
+                    <NumField label={ts.impostorRefines} hint={ts.impostorRefinesHint} value={p.impostorSettings.refines} min={0} max={4}
+                      onChange={(v) => p.onImpostorSettings({ ...p.impostorSettings, refines: v })} />
+                  </div>
+                  <Toggle
+                    label={ts.impostorEdgeFill}
+                    hint={ts.impostorEdgeFillHint}
+                    checked={p.impostorSettings.edgeFill}
+                    onChange={(v) => p.onImpostorSettings({ ...p.impostorSettings, edgeFill: v })}
+                  />
+                </>
+              ) : (
+                <>
+                <h3>{ts.training}</h3>
+                <div className="grid2">
+                  <NumField label={ts.steps} value={s.train.totalSteps} min={1000} max={100000} step={1000}
+                    onChange={(v) => set("train", { totalSteps: v })} />
+                  <NumField label={ts.shDegree} hint="0–3" value={s.train.shDegree} min={0} max={3}
+                    onChange={(v) => set("train", { shDegree: v })} />
+                  <NumField label={ts.maxSplats} value={s.train.maxSplats / 1e6} min={0.1} max={10} step={0.1} suffix="M"
+                    onChange={(v) => set("train", { maxSplats: Math.round(v * 1e6) })} />
+                  <NumField label={ts.maxResolution} value={s.train.maxResolution} min={480} max={3840} step={160} suffix="px"
+                    onChange={(v) => set("train", { maxResolution: v })} />
+                  <NumField label={ts.previewEvery} value={s.train.exportEvery} min={500} max={20000} step={500} suffix={ts.stepsSuffix}
+                    onChange={(v) => set("train", { exportEvery: v })} />
+                </div>
+                <Toggle
+                  label={ts.ssim}
+                  hint={ts.ssimHint}
+                  checked={s.train.ssimWeight > 0}
+                  onChange={(v) => set("train", { ssimWeight: v ? 0.2 : 0 })}
+                />
+                <Toggle
+                  label={ts.reduceHaze}
+                  hint={ts.reduceHazeHint}
+                  checked={(s.train.depthDistortionWeight ?? 0) > 0}
+                  onChange={(v) => set("train", { depthDistortionWeight: v ? REDUCE_HAZE_WEIGHT : undefined })}
+                />
+                <Toggle
+                  label={ts.psnr}
+                  hint={ts.psnrHint}
+                  checked={s.train.evalSplitEvery > 0}
+                  onChange={(v) => set("train", { evalSplitEvery: v ? 16 : 0 })}
+                />
+                </>
+              )}
             </fieldset>
           </details>
         </section>
@@ -431,7 +468,7 @@ export function Sidebar(p: Props) {
           </div>
         ) : (
           <button className="btn-primary" onClick={p.onRun} disabled={!p.canRun}>
-            {ts.run}
+            {p.trainMethod === "impostor" ? ts.runImpostor : ts.run}
           </button>
         )}
       </footer>

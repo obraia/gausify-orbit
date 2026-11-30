@@ -147,6 +147,60 @@ desktop Chrome or Edge with WebGPU and the `subgroups` feature.
 4. **Training:** Brush in WASM + WebGPU, with previews in the viewer every
    "Preview every" steps.
 
+## Impostor (no training)
+
+**Result → Impostor** replaces Brush training with a view set built from the
+frames themselves: each frame keeps its colour and cutout and gets a per-pixel
+depth, and the 3D tab ray-marches the k = 3 closest frames per pixel. It needs
+masks and poses; building takes a few seconds for ~100 frames instead of
+minutes of training. Its export (`.ovz` / `.ovi`) and sharing are below.
+
+- **Depth** (`web/src/pipeline/impostor.ts`, WebGPU): a visual hull carved by
+  the masks, the exact hull depth per pixel, two plane-sweep passes behind it
+  scored by colour agreement with ±2 neighbouring frames (7×7 window, parabola
+  sub-step, 5×5 median), then the soft mask edge gets the neighbouring depth,
+  or hair and fringes vanish. **Advanced → Impostor** sets the longest side
+  per view (default 960 px, never above the frames' Max side; GPU memory and
+  file size grow with its square), the refinement passes (0 = the hull alone)
+  and the edge fill. They are stored apart from the quality presets, like the
+  method itself.
+- **Rendering** (`src/lib/impostor/renderer.ts`, WebGL2 on the viewer's own
+  context): a voxel hull drawn depth-only first, a min-depth tile pyramid to
+  skip empty space, bisection on bilinear depth, unstructured-lumigraph
+  weights. A view whose ray only grazes its silhouette votes "empty" instead of
+  abstaining, and pixels decided by a single view fade with the share of views
+  that could vote; both target outlines that differ by a pixel or two between
+  AI-generated frames.
+- **Stored** in `impostor/` (views.json, color.bin RGBA8 atlas pages,
+  depth.bin float16), and packed into `.gorbit` with the poses.
+- **Exported** (Export impostor) as one file, an Orbit View Impostor, opened by the viewer page
+  `/impostor` (picker, drop, `?url=`, or `?opfs=` for a file exported in the
+  same browser):
+  - `.ovi`: colour pages already as BC7 (desktop GPUs) and ASTC 4×4
+    (mobile, standalone headsets); loads straight into texture memory.
+  - `.ovz`: a WebP per colour page plus a PNG of its alpha, a fraction of
+    the size; the viewer compresses them for its GPU when opening (WebGPU), or
+    keeps RGBA8 without it.
+
+  Both are ZIPs with `manifest.json` and the depth in 8 bits per view across
+  its own range (half of float16, no visible loss). The encoders
+  (`web/src/impostor-io/encode.ts`) are WebGPU compute shaders, one 4×4 block per
+  thread: BC7 mode 6, and ASTC with one partition, RGBA endpoints at 192 levels
+  (trits) and 3-bit weights. They need no compression support on the GPU that
+  encodes, so a desktop without ASTC still writes it; the ASTC endpoint table
+  was checked against hardware decoding. A GPU without BC7 or ASTC gets the BC7
+  blocks unpacked in software.
+- **VR/AR** (`web/src/impostor-io/xr.ts`): the subject stands about 1.2 m in
+  front as a ~1.4 m tabletop figure, each eye picks its own views, and the
+  thumbstick turns and resizes it. The viewport scale follows how many screen
+  pixels a view pixel covers (in steps, with a 0.5 s debounce), and a
+  resolution ladder drops a step when frames run late; both came from testing
+  on a Quest 3, where up-close views were oversampled and the full-resolution
+  march could not hold 90 Hz.
+
+What is left are regions only one frame sees (say, an arm behind the back seen
+through a gap): they come from that frame alone, with its inconsistencies.
+
 ## Mesh export
 
 **Export → Mesh (GLB)** exists only on the web for now. The pipeline, its

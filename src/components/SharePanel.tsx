@@ -26,13 +26,15 @@ interface Props {
   bytes: number;
   /** Video framing, so the link opens at the same viewpoint. */
   frame: SceneFrame | null;
+  /** An impostor (.ovz/.ovi): opens in the impostor viewer. */
+  impostor?: boolean;
   onClose: () => void;
 }
 
 /** Private, temporary link for the export (src/lib/share.ts). Shown below the
  *  export result, opened by the "Share" button. With `?admin=true` in the URL
  *  and a saved access key, the lifetime can be chosen. */
-export function SharePanel({ path, bytes, frame, onClose }: Props) {
+export function SharePanel({ path, bytes, frame, impostor, onClose }: Props) {
   const { t, locale } = useI18n();
   const ts = t.share;
   const key = shareKey(path, bytes);
@@ -173,7 +175,7 @@ export function SharePanel({ path, bytes, frame, onClose }: Props) {
         </div>
       ) : (
         <>
-          <p className="help">{ts.intro(fmtBytes(bytes))}</p>
+          <p className="help">{(impostor ? ts.introImpostor : ts.intro)(fmtBytes(bytes))}</p>
           {accessKey ? (
             <div className="share-row">
               <span className="help">{ts.ttlLabel}</span>

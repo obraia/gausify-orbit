@@ -199,3 +199,19 @@ test("routes outside the API", async () => {
   await call("/");
   assert.deepEqual(assetsHit, ["/share", "/"]);
 });
+
+test("impostors (.ovz/.ovi) share like splats and open in their own viewer", async () => {
+  const { call } = setup();
+  for (const name of ["orbit.ovz", "orbit.ovi"]) {
+    const res = await upload(call, SOG, name);
+    assert.equal(res.status, 201);
+    const { id } = (await res.json()) as { id: string };
+    const meta = (await (await call(`/api/share/${id}`)).json()) as { format: string };
+    assert.equal(meta.format, name.split(".")[1]);
+    const page = await call(`/s/${id}`);
+    assert.equal(await page.text(), "asset /impostor");
+    assert.equal(page.headers.get("Referrer-Policy"), "no-referrer");
+  }
+  // Not a ZIP: rejected like a fake .sog.
+  assert.equal((await upload(call, new TextEncoder().encode("ply\n"), "x.ovz")).status, 400);
+});

@@ -24,6 +24,7 @@ import {
 } from "./files";
 import { applyUpdate, onUpdate } from "./update";
 import { runJob } from "./job";
+import { IMPOSTOR_FILES } from "../../../src/lib/impostor/types";
 import { maskPreview, previewIdle } from "./preview";
 import { packProject, pickPackageDest, unpackProject } from "./package";
 import { retouchApi } from "./retouch";
@@ -149,6 +150,26 @@ const api: Api = {
     await saveState(dir, { ...(await readState(dir)), lastExport: result });
     return result;
   },
+
+  async exportImpostor(dir, kind, onProgress) {
+    const t0 = performance.now();
+    const l = layout(dir);
+    const state = await readState(dir);
+    if (!state.impostor) throw new Error("this project has no impostor");
+    const read = (f: string) => readFile(`${state.impostor}/${f}`);
+    const set = {
+      meta: JSON.parse(await (await read(IMPOSTOR_FILES.meta)).text()),
+      color: new Uint8Array(await (await read(IMPOSTOR_FILES.color)).arrayBuffer()),
+      depth: await (await read(IMPOSTOR_FILES.depth)).arrayBuffer(),
+    };
+    const { writePackage, PACKAGE_EXT } = await import("../impostor-io/package");
+    const blob = await writePackage(set, kind, onProgress);
+    const path = `${l.exports}/${basename(dir)}${PACKAGE_EXT[kind]}`;
+    publish(path, await writeFile(path, blob));
+    return { path, bytes: blob.size, seconds: (performance.now() - t0) / 1000 };
+  },
+  // `/impostor`, not `/impostor.html`: Cloudflare redirects the .html.
+  impostorViewerUrl: (path) => `${location.origin}/impostor?opfs=${encodeURIComponent(path)}`,
 
   packProject,
   unpackProject,

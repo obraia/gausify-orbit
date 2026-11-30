@@ -31,6 +31,8 @@ export interface JobState {
   /** Latest .ply to show (snapshot during training, final afterwards). */
   splat: { path: string; iter: number | null; version: number } | null;
   finalPly: string | null;
+  /** Impostor folder to show (when trained as one) + version. */
+  impostor: { path: string; version: number } | null;
   error: { stage: Stage | null; message: string } | null;
   totalSeconds: number | null;
 }
@@ -48,6 +50,7 @@ export const initialJob: JobState = {
   evals: [],
   splat: null,
   finalPly: null,
+  impostor: null,
   error: null,
   totalSeconds: null,
 };
@@ -87,7 +90,7 @@ export function jobReducer(s: JobState, a: JobAction): JobState {
           frames: kept(p.frames.length > 0),
           masks: kept(!!p.masks),
           poses: kept(!!p.poses),
-          train: kept(!!p.finalPly),
+          train: kept(!!p.finalPly || !!p.impostor),
         },
         frames: p.frames,
         masks: p.masks,
@@ -96,6 +99,7 @@ export function jobReducer(s: JobState, a: JobAction): JobState {
         evals: p.lastPsnr != null ? [{ iter: 0, psnr: p.lastPsnr, ssim: 0 }] : [],
         finalPly: p.finalPly,
         splat: p.finalPly ? { path: p.finalPly, iter: null, version: Date.now() } : null,
+        impostor: p.impostor ? { path: p.impostor, version: Date.now() } : null,
       };
     }
 
@@ -118,7 +122,7 @@ export function jobReducer(s: JobState, a: JobAction): JobState {
         masks: gone.has("masks") ? null : s.masks,
         masksDir: gone.has("masks") ? null : s.masksDir,
         poses: gone.has("poses") ? null : s.poses,
-        ...(gone.has("train") ? { train: null, evals: [], finalPly: null } : {}),
+        ...(gone.has("train") ? { train: null, evals: [], finalPly: null, impostor: null } : {}),
       };
     }
 
@@ -170,6 +174,8 @@ function applyEvent(s: JobState, e: JobEvent): JobState {
         totalSeconds: e.seconds,
         // No ply: the job stopped before training.
         ...(e.ply ? { finalPly: e.ply, splat: { path: e.ply, iter: null, version: Date.now() } } : {}),
+        // An impostor replaces whatever splat was on screen.
+        ...(e.impostor ? { impostor: { path: e.impostor, version: Date.now() }, splat: null } : {}),
       };
     case "failed": {
       const next = { ...s, running: false, error: { stage: e.stage, message: e.error } };

@@ -14,8 +14,12 @@ import {
   type MaskSource,
   POSE_CHECK_MODES,
   POSE_ESTIMATORS,
+  TRAIN_METHODS,
+  DEFAULT_IMPOSTOR_SETTINGS,
+  type ImpostorSettings,
   type PoseCheckMode,
   type PoseEstimator,
+  type TrainMethod,
   type Settings,
   type Stage,
   type Tools,
@@ -30,6 +34,7 @@ import { PRESETS, presetById, type PresetId } from "./lib/presets";
 import { Sidebar } from "./components/Sidebar";
 import { BatchSelector } from "./components/BatchSelector";
 import { Viewer, type ViewerHandle, type ViewState } from "./components/Viewer";
+import { ImpostorExport } from "./components/ImpostorExport";
 import { readRetouchSession, RetouchPanel, type RetouchSession } from "./components/RetouchPanel";
 import { StageStrip } from "./components/StageStrip";
 import { FrameLightbox, FramesGrid, LogView } from "./components/FramesGrid";
@@ -53,6 +58,31 @@ const ESTIMATOR_KEY = "splatforge.poseEstimator.v1";
 /** Pose check, likewise. Off unless chosen: it still flags some orbits whose
  *  poses are fine (docs/web.md, "Pose check"). */
 const POSE_CHECK_KEY = "splatforge.poseCheck.v1";
+/** Training method (Brush splat or impostor), likewise. */
+const TRAIN_METHOD_KEY = "gausify.trainMethod.v1";
+
+/** Impostor settings, likewise. */
+const IMPOSTOR_SETTINGS_KEY = "gausify.impostorSettings.v1";
+
+function loadImpostorSettings(): ImpostorSettings {
+  try {
+    const v = JSON.parse(localStorage.getItem(IMPOSTOR_SETTINGS_KEY) ?? "null") as Partial<ImpostorSettings> | null;
+    if (v && typeof v === "object") return { ...DEFAULT_IMPOSTOR_SETTINGS, ...v };
+  } catch {
+    /* storage unavailable */
+  }
+  return DEFAULT_IMPOSTOR_SETTINGS;
+}
+
+function loadTrainMethod(): TrainMethod {
+  try {
+    const v = localStorage.getItem(TRAIN_METHOD_KEY);
+    if (TRAIN_METHODS.includes(v as TrainMethod)) return v as TrainMethod;
+  } catch {
+    /* storage unavailable */
+  }
+  return "brush";
+}
 
 function loadPoseCheck(): PoseCheckMode {
   try {
@@ -226,6 +256,12 @@ function AppView() {
   const [estimator, setEstimator] = useState<PoseEstimator>(loadEstimator);
   const estimatorRef = useRef(estimator);
   estimatorRef.current = estimator;
+  const [trainMethod, setTrainMethod] = useState<TrainMethod>(loadTrainMethod);
+  const trainMethodRef = useRef(trainMethod);
+  trainMethodRef.current = trainMethod;
+  const [impostorSettings, setImpostorSettings] = useState<ImpostorSettings>(loadImpostorSettings);
+  const impostorSettingsRef = useRef(impostorSettings);
+  impostorSettingsRef.current = impostorSettings;
   const [poseCheck, setPoseCheck] = useState<PoseCheckMode>(loadPoseCheck);
   const poseCheckRef = useRef(poseCheck);
   poseCheckRef.current = poseCheck;
@@ -324,6 +360,22 @@ function AppView() {
       /* ignore */
     }
   }, [estimator]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(TRAIN_METHOD_KEY, trainMethod);
+    } catch {
+      /* ignore */
+    }
+  }, [trainMethod]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(IMPOSTOR_SETTINGS_KEY, JSON.stringify(impostorSettings));
+    } catch {
+      /* ignore */
+    }
+  }, [impostorSettings]);
 
   useEffect(() => {
     try {
@@ -528,7 +580,7 @@ function AppView() {
         {
           projectDir,
           dest,
-          include: { masks: !!job.masks, poses: !!job.poses, splat: !!job.finalPly },
+          include: { masks: !!job.masks, poses: !!job.poses, splat: !!job.finalPly || !!job.impostor },
           source: videoPath ? { kind: "video", path: videoPath } : imageSet ? { kind: "images", paths: imageSet.paths } : null,
           session: {
             settings,
@@ -623,6 +675,7 @@ function AppView() {
   /** Waiting for "Process all": not trained yet and ready to start. */
   const pendingItem = (it: BatchItem) =>
     !it.job.finalPly &&
+    !it.job.impostor &&
     !it.job.running &&
     !itemPackBusy(it) &&
     startableItem(it, it.fromStage) &&
@@ -660,7 +713,7 @@ function AppView() {
           // A marking outside the trim range (changed afterwards) no longer applies.
           masks: promptInTrim(masks.prompt, trim) ? masks : { ...masks, prompt: null },
           poses: { ...s.poses, estimator: estimatorRef.current, check: poseCheckRef.current },
-          train: s.train,
+          train: { ...s.train, method: trainMethodRef.current, impostor: impostorSettingsRef.current },
         },
         (e) => onEvent(id, e),
       );
@@ -828,7 +881,7 @@ function AppView() {
       const tool = missingFor(missing, st, st)[0];
       const reason = !startable(st)
         ? t.stageStrip.needsSource
-        : st === "masks" && !maskOpts.enabled
+        : (st === "masks" || (st === "train" && trainMethod === "impostor")) && !maskOpts.enabled
           ? t.sidebar.enableMasks
           : !available[st]
             ? st === "train"
@@ -886,6 +939,10 @@ function AppView() {
         onMaskSource={maskSourceChanged}
         estimator={estimator}
         onEstimator={setEstimator}
+        trainMethod={trainMethod}
+        onTrainMethod={setTrainMethod}
+        impostorSettings={impostorSettings}
+        onImpostorSettings={setImpostorSettings}
         poseCheck={poseCheck}
         onPoseCheck={setPoseCheck}
         settings={settings}
@@ -908,7 +965,9 @@ function AppView() {
             : undefined
         }
         exportPanel={
-          item &&
+          item && projectDir && job.impostor && !job.finalPly && !job.running ? (
+            <ImpostorExport key={item.id} projectDir={projectDir} />
+          ) : item &&
           projectDir &&
           job.finalPly &&
           !job.running && (
@@ -1032,6 +1091,7 @@ function AppView() {
             <Viewer
               ref={viewerRef}
               splat={viewerSplat}
+              impostor={retouchSplat || (previewExport && lastExport) ? null : job.impostor}
               frame={frame}
               onPickCamera={job.frames.length ? pickCamera : undefined}
               placeholder={
@@ -1090,6 +1150,7 @@ function AppView() {
           masks={maskOpts}
           images={!!imageSet}
           estimator={estimator}
+          method={trainMethod}
           blocked={blocked}
           busy={anyRunning || retouchBusy || !!bulk?.running}
           onRunStage={(st) => item && run(item.id, st, st)}

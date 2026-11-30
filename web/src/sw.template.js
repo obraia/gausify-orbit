@@ -99,6 +99,8 @@ self.addEventListener("fetch", (event) => {
   // Share links and their API belong to the Worker (worker/index.ts): never
   // from the cache, and a navigation to /s/<id> must not open the app.
   if (url.pathname.startsWith("/s/") || url.pathname.startsWith("/api/")) return;
+  // The impostor file viewer is a page of its own, not the app.
+  if (url.pathname === "/impostor" || url.pathname === "/impostor.html") return;
 
   // Navigations (including with a ?query, like ?dataset=…) open the app from the cache.
   if (request.mode === "navigate" && url.href.startsWith(self.registration.scope)) {

@@ -22,12 +22,13 @@ export default defineConfig({
     outDir: "../dist-web",
     emptyOutDir: true,
     target: "es2022",
-    // Two pages: the app and the shared-link viewer, which the Worker serves
-    // at /s/<id> (worker/index.ts).
+    // Three pages: the app, the shared-link viewer, which the Worker serves
+    // at /s/<id> (worker/index.ts), and the impostor file viewer.
     rolldownOptions: {
       input: {
         main: `${import.meta.dirname}/index.html`,
         share: `${import.meta.dirname}/share.html`,
+        impostor: `${import.meta.dirname}/impostor.html`,
       },
     },
   },

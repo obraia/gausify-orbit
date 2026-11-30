@@ -1,13 +1,15 @@
 // Frames → masks → poses → training in the browser: stage events, resume
 // rules and project.json.
 
-import type { FrameInfo, JobConfig, JobEvent, MaskOptions, MaskStats, ModelStats, Msg, ProjectState, Stage } from "../../../src/lib/api";
+import { DEFAULT_IMPOSTOR_SETTINGS, type FrameInfo, type ImpostorSettings, type JobConfig, type JobEvent, type MaskOptions, type MaskStats, type ModelStats, type Msg, type ProjectState, type Stage } from "../../../src/lib/api";
 import { train } from "../brush";
 import { extractFrames, framesFromImages, probeVideo, type PickedFrame } from "../pipeline/frames";
 import { buildAlpha, listImages, makeMasks } from "../pipeline/masks";
 import { encodePng } from "../pipeline/png";
 import { checkPoses } from "../posecheck/job";
 import { DEFAULT_SFM, runSfm } from "../sfm";
+import { buildImpostor, DEFAULT_IMPOSTOR } from "../pipeline/impostor";
+import { IMPOSTOR_FILES } from "../../../src/lib/impostor/types";
 import { renameImages, writeModel } from "../sfm/colmap";
 import { dirAt, exists, inputImage, publish, publishDir, readFile, remove, requestPersistence, stem, unpublishUnder, video, writeFile } from "./files";
 import { externalMasks } from "./masksource";
@@ -39,8 +41,8 @@ export async function runJob(cfg: JobConfig, emit: (e: JobEvent) => void, signal
   const t0 = performance.now();
   const at = { stage: null as Stage | null };
   try {
-    const ply = await run(cfg, emit, signal, at);
-    emit({ type: "finished", ply, seconds: (performance.now() - t0) / 1000 });
+    const out = await run(cfg, emit, signal, at);
+    emit({ type: "finished", ply: out.ply, impostor: out.impostor, seconds: (performance.now() - t0) / 1000 });
   } catch (e) {
     if (signal.aborted) emit({ type: "cancelled" });
     else {
@@ -50,7 +52,10 @@ export async function runJob(cfg: JobConfig, emit: (e: JobEvent) => void, signal
   }
 }
 
-async function run(cfg: JobConfig, emit: (e: JobEvent) => void, signal: AbortSignal, at: { stage: Stage | null }): Promise<string | null> {
+type Output = { ply: string | null; impostor: string | null };
+const NONE: Output = { ply: null, impostor: null };
+
+async function run(cfg: JobConfig, emit: (e: JobEvent) => void, signal: AbortSignal, at: { stage: Stage | null }): Promise<Output> {
   const l = layout(cfg.projectDir);
   /** Retouch clips, their dataset and the pre-retouch splat. */
   const retouchFiles = [l.retouch, l.retouchDataset, l.retouchBase];
@@ -68,7 +73,7 @@ async function run(cfg: JobConfig, emit: (e: JobEvent) => void, signal: AbortSig
     await pruneProjects(l.root);
     // Later stages become invalid.
     const clear = async () => {
-      for (const p of [l.images, l.rejected, `${l.dataset}/sparse`, l.masks, l.alpha, l.poseCheck, l.training, l.finalPly, l.exports, ...retouchFiles]) await remove(p);
+      for (const p of [l.images, l.rejected, `${l.dataset}/sparse`, l.masks, l.alpha, l.poseCheck, l.training, l.finalPly, l.impostor, l.exports, ...retouchFiles]) await remove(p);
       return dirAt(l.images, true);
     };
     let picked: PickedFrame[];
@@ -88,14 +93,14 @@ async function run(cfg: JobConfig, emit: (e: JobEvent) => void, signal: AbortSig
     await publishDir(l.images, IMAGE_EXT);
     rep.progress(1, { key: "frames.selected", args: { n: picked.length } });
     const frames = picked.map((f) => ({ path: `${l.images}/${f.name}`, time: f.time, sharpness: f.sharpness, source: f.source }));
-    state = { ...state, videoPath: cfg.videoPath, frames, masks: null, masksDir: null, poses: null, finalPly: null, lastPsnr: null, lastExport: null, retouch: null };
+    state = { ...state, videoPath: cfg.videoPath, frames, masks: null, masksDir: null, poses: null, finalPly: null, impostor: null, lastPsnr: null, lastExport: null, retouch: null };
     await saveState(l.root, state);
     emit({ type: "framesReady", frames });
     emit({ type: "stageDone", stage: "frames", seconds: secs(t) });
   } else if (!state.frames.length || !(await exists(l.images))) {
     throw new Error("this project has no extracted frames; run from the frames stage");
   }
-  if (to === "frames") return null;
+  if (to === "frames") return NONE;
 
   // ---------- 2. Masks (optional) ----------
   const m = cfg.masks;
@@ -116,8 +121,8 @@ async function run(cfg: JobConfig, emit: (e: JobEvent) => void, signal: AbortSig
       state = { ...state, masks: stats, masksDir: l.masks };
       // The poses were computed with the previous masks.
       if (m.forPoses) {
-        for (const p of retouchFiles) await remove(p);
-        state = { ...state, poses: null, finalPly: null, lastPsnr: null, lastExport: null, retouch: null };
+        for (const p of [...retouchFiles, l.impostor]) await remove(p);
+        state = { ...state, poses: null, finalPly: null, impostor: null, lastPsnr: null, lastExport: null, retouch: null };
       }
       await saveState(l.root, state);
       emit({ type: "masksReady", stats, dir: l.masks });
@@ -126,7 +131,7 @@ async function run(cfg: JobConfig, emit: (e: JobEvent) => void, signal: AbortSig
       emit({ type: "stageSkipped", stage: "masks", reason: { key: "masks.disabled" } });
     }
   }
-  if (to === "masks") return null;
+  if (to === "masks") return NONE;
   if (m.enabled && !(state.masks && (await exists(l.masks))))
     throw new Error("this project has no masks; run from the masks stage");
 
@@ -185,20 +190,46 @@ async function run(cfg: JobConfig, emit: (e: JobEvent) => void, signal: AbortSig
       }
     }
     // Retouch clips have poses from the old model: they are no longer valid.
-    for (const p of retouchFiles) await remove(p);
-    state = { ...state, poses: stats, finalPly: null, lastPsnr: null, lastExport: null, retouch: null };
+    for (const p of [...retouchFiles, l.impostor]) await remove(p);
+    state = { ...state, poses: stats, finalPly: null, impostor: null, lastPsnr: null, lastExport: null, retouch: null };
     await saveState(l.root, state);
     emit({ type: "posesReady", stats });
     emit({ type: "stageDone", stage: "poses", seconds: secs(t) });
   } else if (!state.poses || !(await hasModel())) {
     throw new Error("this project has no computed poses; run from the poses stage");
   }
-  if (to === "poses") return null;
+  if (to === "poses") return NONE;
 
   // ---------- 4. Training ----------
   at.stage = "train";
   const t = performance.now();
   const rep = reporter(emit, "train", signal);
+  if (cfg.train.method === "impostor") {
+    // Frames + per-pixel depth instead of a splat: replaces the splat (and its retouch).
+    if (!m.enabled) throw new Error("the impostor needs the subject cutout (masks)");
+    await remove(l.impostor);
+    const set = await buildImpostor(
+      {
+        cameras: await readFile(`${l.model}/cameras.bin`),
+        images: await readFile(`${l.model}/images.bin`),
+        frame: (name) => readFile(`${l.images}/${name}`),
+        mask: (name) => readFile(`${l.masks}/${stem(name)}.png`),
+      },
+      impostorOptions(cfg.train.impostor),
+      rep.progress,
+      rep.log,
+      signal,
+    );
+    await writeFile(`${l.impostor}/${IMPOSTOR_FILES.color}`, set.color as BufferSource);
+    await writeFile(`${l.impostor}/${IMPOSTOR_FILES.depth}`, set.depth);
+    await writeFile(`${l.impostor}/${IMPOSTOR_FILES.meta}`, JSON.stringify(set.meta));
+    for (const p of [l.finalPly, l.training, l.exports, l.retouchBase]) await remove(p);
+    rep.progress(1, { key: "impostor.done", args: { n: set.meta.views.length } });
+    state = { ...state, finalPly: null, impostor: l.impostor, lastPsnr: null, lastExport: null, retouch: null };
+    await saveState(l.root, state);
+    emit({ type: "stageDone", stage: "train", seconds: secs(t) });
+    return { ply: null, impostor: l.impostor };
+  }
   const total = Math.max(cfg.train.totalSteps, 1);
   let dataset = l.dataset;
   await remove(l.alpha);
@@ -243,10 +274,18 @@ async function run(cfg: JobConfig, emit: (e: JobEvent) => void, signal: AbortSig
   rep.progress(1, { key: "train.done" });
   // New splat: the pre-retouch one is no longer a valid base (the clips still are).
   await remove(l.retouchBase);
-  state = { ...state, finalPly: l.finalPly, lastPsnr, lastExport: null, retouch: null };
+  await remove(l.impostor);
+  state = { ...state, finalPly: l.finalPly, impostor: null, lastPsnr, lastExport: null, retouch: null };
   await saveState(l.root, state);
   emit({ type: "stageDone", stage: "train", seconds: secs(t) });
-  return l.finalPly;
+  return { ply: l.finalPly, impostor: null };
+}
+
+/** The app's impostor settings → build options (the longest side replaces the
+ *  default pixel budget). */
+function impostorOptions(s: ImpostorSettings = DEFAULT_IMPOSTOR_SETTINGS) {
+  const side = Math.min(4096, Math.max(256, Math.round(s.maxSide)));
+  return { ...DEFAULT_IMPOSTOR, maxPixels: side * side, maxSide: side, refines: Math.max(0, Math.min(4, Math.round(s.refines))), edgeFill: s.edgeFill ? DEFAULT_IMPOSTOR.edgeFill : 0 };
 }
 
 /** Masks from the attached or generated mask video/frames (method "external"):
