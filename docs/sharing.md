@@ -11,6 +11,12 @@ the user, with thumbstick locomotion and snap turn. The link carries the video's
 framing (centre, "up", first frame, lens and filmed height range), so it opens
 just like **Recenter** in the app.
 
+Impostors share the same way from **Export impostor**: a `.ovz` or `.ovi` link
+opens in the impostor viewer (`web/impostor.html`, served at `/s/<id>` when the
+stored file is an impostor; it frames the subject itself, with **VR**/**AR**
+buttons as well). The compact `.ovz` is the one to share: smaller to download, and each
+device compresses it for its own GPU when opening.
+
 Unlike WebGaussian (a single isolated object), an orbit scene has a background
 and large loose splats near the cameras. In the tabletop model they surrounded
 the viewer's head: on Quest 3 that dropped the frame rate and washed out the
@@ -55,7 +61,7 @@ exists.
   job deletes them when they expire, and links without expiry stay until someone
   **Revokes** them.
 - **Limits:** `SHARE_MAX_MB` (95 MiB; Cloudflare rejects bodies over 100 MB),
-  only files that start like a `.sog` (ZIP) or `.ply`, and 10 uploads per minute
+  only files that start like a `.sog` (ZIP, also `.ovz`/`.ovi`) or `.ply`, and 10 uploads per minute
   per IP (`ratelimits`).
 - **Server:** the page's own origin; `VITE_SHARE_ORIGIN` points `web:dev` at
   another one, which must list the page's origin in `SHARE_ORIGINS` (CORS).

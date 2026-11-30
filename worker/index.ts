@@ -1,11 +1,12 @@
 // Web version Worker. The build's assets (dist-web/) are still served directly
 // by Cloudflare without waking the Worker; it only runs on:
 //
-//   POST   /api/share            uploads an exported .sog/.ply and returns the link
+//   POST   /api/share            uploads an exported .sog/.ply (splat) or .ovz/.ovi
+//                                 (impostor) and returns the link
 //   GET    /api/share/<id>       metadata (name, size, expiry, framing)
 //   GET    /api/share/<id>/file  the file
 //   DELETE /api/share/<id>       revokes early (requires the deleteToken)
-//   GET    /s/<id>               viewer page (web/share.html)
+//   GET    /s/<id>               viewer page (web/share.html; web/impostor.html for impostors)
 //
 // Shares live in R2 (`SHARES`) with the expiry in their metadata. Anyone with
 // the link can view; the id has ~71 random bits, so it can't be guessed.
@@ -49,8 +50,10 @@ interface ShareView {
 
 const ID_LEN = 12;
 const ID_RE = /^[0-9A-Za-z]{12}$/;
-const FORMATS = { sog: "PK\x03\x04", ply: "ply\n" } as const;
+// .ovz/.ovi (Orbit View Impostor) are ZIPs like .sog; the format comes from the name.
+const FORMATS = { sog: "PK\x03\x04", ply: "ply\n", ovz: "PK\x03\x04", ovi: "PK\x03\x04" } as const;
 type Format = keyof typeof FORMATS;
+const IMPOSTOR: ReadonlySet<string> = new Set(["ovz", "ovi"]);
 
 /** `s/`: default lifetime, covered by the bucket lifecycle rule.
  *  `p/`: lifetime chosen with the access key. */
@@ -200,8 +203,13 @@ async function revoke(req: Request, env: Env, id: string): Promise<Response> {
 /** The viewer page is the same for every id: it fetches the metadata itself
  *  and shows "expired" when appropriate. */
 async function viewerPage(env: Env, url: URL): Promise<Response> {
+  // Impostors open in their own viewer; anything else (and a missing or expired
+  // link, which the page reports) in the splat viewer.
+  const id = url.pathname.split("/")[2] ?? "";
+  const obj = ID_RE.test(id) ? await findObject(env, id, false) : null;
+  const impostor = !!obj && IMPOSTOR.has(obj.customMetadata?.format ?? "");
   // `/share`, not `/share.html`: Cloudflare redirects the .html.
-  const page = await env.ASSETS.fetch(new Request(new URL("/share", url)));
+  const page = await env.ASSETS.fetch(new Request(new URL(impostor ? "/impostor" : "/share", url)));
   const headers = new Headers(page.headers);
   headers.set("Cache-Control", "no-store");
   headers.set("X-Robots-Tag", "noindex, nofollow");

@@ -22,6 +22,7 @@ import {
   writeFile,
 } from "./files";
 import { layout, readState, saveState } from "./project";
+import { IMPOSTOR_FILES } from "../../../src/lib/impostor/types";
 import { maskSourceDir } from "./masksource";
 import { entryBlob, readZip, ZipWriter } from "./zip";
 
@@ -29,7 +30,7 @@ const FORMAT = "gausify-orbit-project";
 const VERSION = 1;
 const MODEL_FILES = ["cameras.bin", "images.bin", "points3D.bin"];
 /** What a package may contain; anything else is ignored (future versions). */
-const ALLOWED = ["dataset/images/", "dataset/sparse/0/", "rejected/", "masks/", "export/", "splat.ply", "retouch/", "splat_before_retouch.ply", "mask_source/"];
+const ALLOWED = ["dataset/images/", "dataset/sparse/0/", "rejected/", "masks/", "export/", "splat.ply", "retouch/", "splat_before_retouch.ply", "mask_source/", "impostor/"];
 
 type PackedSource = { kind: "video"; file: string } | { kind: "images"; files: string[] };
 
@@ -140,6 +141,11 @@ export async function packProject(req: PackRequest, onProgress: (f: number) => v
     state.lastExport = null;
     state.retouch = null;
   }
+  // The impostor too: its views are the frames at those poses.
+  if (poses && req.include.splat && state.impostor && (await exists(`${l.impostor}/views.json`))) {
+    for (const f of Object.values(IMPOSTOR_FILES)) entries.push({ name: `impostor/${f}`, blob: await readFile(`${l.impostor}/${f}`) });
+    state.impostor = "impostor";
+  } else state.impostor = null;
 
   let source: PackedSource | null = null;
   const src = req.source;
@@ -329,6 +335,7 @@ export async function unpackProject(path: string, onProgress: (f: number) => voi
       state.lastExport = null;
       state.retouch = null;
     }
+    state.impostor = state.poses && state.impostor && (await exists(`${l.impostor}/views.json`)) ? l.impostor : null;
     // Clips without the poses they were planned on are meaningless.
     if (!state.poses) await remove(l.retouch);
 

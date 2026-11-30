@@ -9,6 +9,7 @@ export const es: Messages = {
 
   stages: { frames: "Frames", masks: "Recorte", poses: "Poses", train: "Entrenamiento" },
   stageTitles: { frames: "Frames", masks: "Recorte", poses: "Poses de cámara", train: "Entrenamiento del splat" },
+  stageTitleImpostor: "Impostor (profundidad)",
 
   common: {
     cancel: "Cancelar",
@@ -39,6 +40,7 @@ export const es: Messages = {
     maskSource: "máscara adjunta",
     webPoses: "AKAZE · WebGPU · SfM incremental",
     webPosesColmap: "COLMAP · SIFT · mapeador global",
+    webImpostor: "Impostor · WebGPU",
     webgpuChrome: "Chrome o Edge con WebGPU",
     webgpuBrowser: "navegador con WebGPU",
     download: (what) => `Descargar${what ? ` ${what}` : ""}`,
@@ -120,6 +122,11 @@ export const es: Messages = {
     estimatorColmap: "COLMAP",
     estimatorAkazeHint: "features AKAZE y reconstrucción incremental; usa menos memoria",
     estimatorColmapHint: "SIFT y mapeador global de COLMAP; más estable en videos orbitales de IA, usa más memoria",
+    trainMethod: "Resultado",
+    trainMethodBrush: "Gaussian splat",
+    trainMethodImpostor: "Impostor",
+    trainMethodBrushHint: "entrena un splat con Brush; tarda minutos, exporta .ply/.sog/malla",
+    trainMethodImpostorHint: "dibuja directo de los frames con profundidad por píxel, en segundos y sin entrenamiento; requiere el recorte",
     matchWindow: "Vecinos emparejados",
     closedLoop: "Órbita cerrada (360°)",
     closedLoopHint: "empareja el final con el inicio",
@@ -136,6 +143,13 @@ export const es: Messages = {
     poseCheckAlwaysHint: "corrige las poses aunque la verificación pase; suele mejorar un poco cualquier órbita",
     poseCheckNeedsMasks: "necesita el recorte (máscaras) activado",
     training: "Entrenamiento (Brush)",
+    impostor: "Impostor",
+    impostorMaxSide: "Resolución máx.",
+    impostorMaxSideHint: "lado mayor por vista; más = más detalle y memoria",
+    impostorRefines: "Pasadas de refinado",
+    impostorRefinesHint: "0 = solo la envolvente (más rápido)",
+    impostorEdgeFill: "Rellenar bordes",
+    impostorEdgeFillHint: "lleva la profundidad al borde suave del recorte (cabello, flecos); sin esto desaparecen",
     steps: "Pasos",
     shDegree: "Grado SH",
     maxSplats: "Máx. splats",
@@ -153,6 +167,7 @@ export const es: Messages = {
     enableMasks: "Activa el recorte del sujeto",
     needsPoses: "Requiere poses (y recortes, si están activados)",
     run: "Generar splat",
+    runImpostor: "Generar impostor",
   },
 
   masks: {
@@ -299,6 +314,8 @@ export const es: Messages = {
     button: "Compartir",
     intro: (size: string) =>
       `Sube este archivo (${size}) a la nube y genera un enlace privado que abre el splat en el navegador, en el móvil o en gafas de RV. Solo quien tenga el enlace lo ve, y caduca solo.`,
+    introImpostor: (size: string) =>
+      `Sube este archivo (${size}) a la nube y genera un enlace privado que abre el impostor en el navegador, en el móvil o en unas gafas de RV. Solo quien tenga el enlace lo ve, y caduca solo.`,
     create: "Generar enlace",
     uploading: (pct: number) => `Subiendo… ${pct}%`,
     copy: "Copiar",
@@ -448,6 +465,7 @@ export const es: Messages = {
     camerasTitle: "Haz clic en un punto para ver el frame de esa cámara",
     lockAngle: "Fijar ángulo",
     lockAngleTitle: "Limita la altura de la cámara a las regiones que filmó el video",
+    impostor: "Impostor",
     anchor: "Ancla",
     anchorTitle: "Muestra el punto alrededor del cual gira la cámara; arrastra los ejes para anclarlo en otro lugar",
     guide: "Encuadrar",
@@ -647,6 +665,20 @@ export const es: Messages = {
     busy: "Disponible cuando termine el procesamiento",
   },
 
+  impostorExport: {
+    title: "Exportar impostor",
+    format: "Formato",
+    compact: "Compacto",
+    gpu: "Listo para GPU",
+    compactHint: ".ovz: un WebP por página, más pequeño en disco; el visor lo comprime para la GPU al abrirlo",
+    gpuHint: ".ovi: ya en BC7 (escritorio) y ASTC (Quest y móviles); más grande, pero carga directo en la GPU",
+    run: "Exportar impostor",
+    running: "Exportando…",
+    done: (size: string, secs: string) => `${size} en ${secs} s`,
+    download: "Descargar",
+    openViewer: "Abrir en el visor",
+    failed: (e: string) => `Falló: ${e}`,
+  },
   msg: {
     "stage.saved": () => "Resultado guardado en el proyecto",
     "stage.queued": () => "En cola",
@@ -704,6 +736,11 @@ export const es: Messages = {
     "train.loadingNamed": (a: Args) => `Cargando ${a.name} en la GPU`,
     "train.step": (a: Args) => `Paso ${a.iter}/${a.total} · ${fmtCount(Number(a.splats))} splats`,
     "train.done": () => "Entrenamiento terminado",
+    "impostor.loading": (a: Args) => `Leyendo frames y recortes ${a.i}/${a.n}`,
+    "impostor.hull": (a: Args) => (a.i != null ? `Envolvente visual ${a.i}/${a.n}` : "Tallando la envolvente visual"),
+    "impostor.refine": (a: Args) => `Profundidad por color ${a.i}/${a.n}`,
+    "impostor.packing": () => "Empaquetando las vistas",
+    "impostor.done": (a: Args) => `Impostor listo · ${a.n} vistas`,
 
     "retouch.dataset": (a: Args) => `Armando el dataset del retoque ${a.i}/${a.n}`,
     "retouch.restoredFrames": (a: Args) => `Leyendo los frames restaurados ${a.i}/${a.n}`,

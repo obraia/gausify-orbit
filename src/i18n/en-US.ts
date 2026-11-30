@@ -9,6 +9,7 @@ export const enUS: Messages = {
 
   stages: { frames: "Frames", masks: "Cutout", poses: "Poses", train: "Training" },
   stageTitles: { frames: "Frames", masks: "Cutout", poses: "Camera poses", train: "Splat training" },
+  stageTitleImpostor: "Impostor (depth)",
 
   common: {
     cancel: "Cancel",
@@ -39,6 +40,7 @@ export const enUS: Messages = {
     maskSource: "attached mask",
     webPoses: "AKAZE · WebGPU · incremental SfM",
     webPosesColmap: "COLMAP · SIFT · global mapper",
+    webImpostor: "Impostor · WebGPU",
     webgpuChrome: "Chrome or Edge with WebGPU",
     webgpuBrowser: "a browser with WebGPU",
     download: (what) => `Download${what ? ` ${what}` : ""}`,
@@ -120,6 +122,11 @@ export const enUS: Messages = {
     estimatorColmap: "COLMAP",
     estimatorAkazeHint: "AKAZE features and incremental reconstruction; uses less memory",
     estimatorColmapHint: "COLMAP's SIFT and global mapper; steadier on AI orbit videos, uses more memory",
+    trainMethod: "Result",
+    trainMethodBrush: "Gaussian splat",
+    trainMethodImpostor: "Impostor",
+    trainMethodBrushHint: "trains a splat with Brush; takes minutes, exports .ply/.sog/mesh",
+    trainMethodImpostorHint: "draws straight from the frames with per-pixel depth, in seconds and with no training; needs the cutout",
     matchWindow: "Matched neighbors",
     closedLoop: "Closed orbit (360°)",
     closedLoopHint: "matches the end with the start",
@@ -136,6 +143,13 @@ export const enUS: Messages = {
     poseCheckAlwaysHint: "corrects the poses even when the check passes; usually improves any orbit a little",
     poseCheckNeedsMasks: "needs the cutout (masks) on",
     training: "Training (Brush)",
+    impostor: "Impostor",
+    impostorMaxSide: "Max resolution",
+    impostorMaxSideHint: "longest side per view; more = more detail and memory",
+    impostorRefines: "Refinement passes",
+    impostorRefinesHint: "0 = the hull alone (faster)",
+    impostorEdgeFill: "Fill edges",
+    impostorEdgeFillHint: "carries depth into the soft cutout border (hair, fringe); without it they vanish",
     steps: "Steps",
     shDegree: "SH degree",
     maxSplats: "Max splats",
@@ -153,6 +167,7 @@ export const enUS: Messages = {
     enableMasks: "Turn on subject cutout",
     needsPoses: "Requires poses (and cutouts, if enabled)",
     run: "Generate splat",
+    runImpostor: "Generate impostor",
   },
 
   masks: {
@@ -299,6 +314,8 @@ export const enUS: Messages = {
     button: "Share",
     intro: (size: string) =>
       `Uploads this file (${size}) to the cloud and creates a private link that opens the splat in a browser, on a phone or in a VR headset. Only people with the link can see it, and it expires on its own.`,
+    introImpostor: (size: string) =>
+      `Uploads this file (${size}) to the cloud and creates a private link that opens the impostor in a browser, on a phone or in a VR headset. Only people with the link can see it, and it expires on its own.`,
     create: "Create link",
     uploading: (pct: number) => `Uploading… ${pct}%`,
     copy: "Copy",
@@ -448,6 +465,7 @@ export const enUS: Messages = {
     camerasTitle: "Click a point to see that camera's frame",
     lockAngle: "Lock angle",
     lockAngleTitle: "Limits the camera height to the regions the video filmed",
+    impostor: "Impostor",
     anchor: "Anchor",
     anchorTitle: "Shows the point the camera orbits around; drag the axes to anchor it somewhere else",
     guide: "Frame",
@@ -647,6 +665,20 @@ export const enUS: Messages = {
     busy: "Available when processing finishes",
   },
 
+  impostorExport: {
+    title: "Export impostor",
+    format: "Format",
+    compact: "Compact",
+    gpu: "GPU-ready",
+    compactHint: ".ovz: a WebP per page, smaller on disk; the viewer compresses it for the GPU when opening",
+    gpuHint: ".ovi: already BC7 (desktop) and ASTC (Quest and phones); larger, but loads straight onto the GPU",
+    run: "Export impostor",
+    running: "Exporting…",
+    done: (size: string, secs: string) => `${size} in ${secs} s`,
+    download: "Download",
+    openViewer: "Open in the viewer",
+    failed: (e: string) => `Failed: ${e}`,
+  },
   msg: {
     "stage.saved": () => "Result saved in the project",
     "stage.queued": () => "Queued",
@@ -704,6 +736,11 @@ export const enUS: Messages = {
     "train.loadingNamed": (a: Args) => `Loading ${a.name} onto the GPU`,
     "train.step": (a: Args) => `Step ${a.iter}/${a.total} · ${fmtCount(Number(a.splats))} splats`,
     "train.done": () => "Training finished",
+    "impostor.loading": (a: Args) => `Reading frames and cutouts ${a.i}/${a.n}`,
+    "impostor.hull": (a: Args) => (a.i != null ? `Visual hull ${a.i}/${a.n}` : "Carving the visual hull"),
+    "impostor.refine": (a: Args) => `Depth from colour ${a.i}/${a.n}`,
+    "impostor.packing": () => "Packing the views",
+    "impostor.done": (a: Args) => `Impostor ready · ${a.n} views`,
 
     "retouch.dataset": (a: Args) => `Building the retouch dataset ${a.i}/${a.n}`,
     "retouch.restoredFrames": (a: Args) => `Reading restored frames ${a.i}/${a.n}`,

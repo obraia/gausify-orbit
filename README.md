@@ -126,6 +126,7 @@ Training**, which reuses the existing frames and poses.
 ├── dataset_alpha/   when masking: RGBA PNGs + images.bin with .png names
 ├── training/        intermediate snapshots (keeps the latest 2)
 ├── splat.ply        final result
+├── impostor/       or: frames + per-pixel depth (Result → Impostor)
 └── export/          optimized exports (.sog / .ply / .glb)
 ```
 

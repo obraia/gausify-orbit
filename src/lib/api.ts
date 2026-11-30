@@ -188,7 +188,28 @@ export interface PoseOptions {
   fillMissing?: boolean;
 }
 
+/** What the training stage produces: a Gaussian splat trained with Brush, or an
+ *  impostor (the frames themselves with per-pixel depth, built in seconds, no
+ *  training; needs masks). */
+export type TrainMethod = "brush" | "impostor";
+export const TRAIN_METHODS: TrainMethod[] = ["brush", "impostor"];
+
+/** Impostor build settings (stored apart from the quality presets, like the method). */
+export interface ImpostorSettings {
+  /** Longest side of each view, px; the frames are scaled down to it (never up). */
+  maxSide: number;
+  /** Colour-matching passes that carve detail behind the hull; 0 = the hull alone. */
+  refines: number;
+  /** Carries depth into the soft mask border (hair, fringe), or it vanishes. */
+  edgeFill: boolean;
+}
+export const DEFAULT_IMPOSTOR_SETTINGS: ImpostorSettings = { maxSide: 960, refines: 2, edgeFill: true };
+
 export interface TrainOptions {
+  /** Kept apart from the quality presets (App stores it on its own); missing = "brush". */
+  method?: TrainMethod;
+  /** Impostor settings, when the method is "impostor"; missing = the defaults. */
+  impostor?: ImpostorSettings;
   totalSteps: number;
   shDegree: number;
   maxSplats: number;
@@ -296,6 +317,8 @@ export interface ProjectState {
   masksDir: string | null;
   poses: ModelStats | null;
   finalPly: string | null;
+  /** Impostor folder (views.json, color.bin, depth.bin) when trained as one. */
+  impostor?: string | null;
   lastPsnr: number | null;
   lastExport?: ExportStats | null;
   /** Applied retouch: `base` is the previous splat (to undo, and to reapply
@@ -396,8 +419,9 @@ export type JobEvent =
   | { type: "posesReady"; stats: ModelStats }
   | { type: "train"; event: TrainEvent }
   | { type: "stageDone"; stage: Stage; seconds: number }
-  /** `ply` is null when the job stopped before training. */
-  | { type: "finished"; ply: string | null; seconds: number }
+  /** `ply` is null when the job stopped before training (or built an impostor,
+   *  given in `impostor`). */
+  | { type: "finished"; ply: string | null; impostor?: string | null; seconds: number }
   | { type: "failed"; stage: Stage | null; error: string }
   | { type: "cancelled" };
 
@@ -514,6 +538,12 @@ export interface Api {
     /** Mesh exports take minutes and can be cancelled. */
     signal?: AbortSignal,
   ): Promise<ExportStats>;
+  /** Writes the project's impostor as one file in export/: "compact" (WebP pages,
+   *  compressed for the GPU by the viewer) or "gpu" (BC7 + ASTC blocks, larger).
+   *  Hosts without impostors leave it out. */
+  exportImpostor?(projectDir: string, kind: "compact" | "gpu", onProgress: (fraction: number) => void): Promise<{ path: string; bytes: number; seconds: number }>;
+  /** Address of a page that views an exported impostor file. */
+  impostorViewerUrl?(path: string): string;
   /** Can run during a job: `include` says what is already done. */
   packProject(request: PackRequest, onProgress: (fraction: number) => void): Promise<PackStats>;
   /** Extracts a package into a new project (never overwrites an existing one). */

@@ -1,8 +1,14 @@
-import type { MaskOptions, PoseEstimator, Stage } from "./api";
+import type { MaskOptions, PoseEstimator, Stage, TrainMethod } from "./api";
 import type { Messages } from "../i18n";
 
 /** Short label of each stage's tool. */
-export function stageToolLabels(t: Messages, masks?: MaskOptions, images?: boolean, estimator?: PoseEstimator): Record<Stage, string> {
+export function stageToolLabels(
+  t: Messages,
+  masks?: MaskOptions,
+  images?: boolean,
+  estimator?: PoseEstimator,
+  method?: TrainMethod,
+): Record<Stage, string> {
   const p = t.platform;
   return {
     frames: images ? p.yourImages : p.browserDecoder,
@@ -15,7 +21,7 @@ export function stageToolLabels(t: Messages, masks?: MaskOptions, images?: boole
             ? p.maskSource
             : "RMBG-1.4 · WebGPU",
     poses: estimator === "colmap" ? p.webPosesColmap : p.webPoses,
-    train: "Brush · WebGPU",
+    train: method === "impostor" ? p.webImpostor : "Brush · WebGPU",
   };
 }
 

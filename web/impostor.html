@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+    <title>Gausify Orbit · Impostor</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #1a1b1d; color: #ddd; font: 13px system-ui, sans-serif; overflow: hidden; }
+      canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+      #bar { position: fixed; left: 12px; top: 12px; right: 12px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; pointer-events: none; }
+      #bar > * { pointer-events: auto; }
+      .btn { background: #2d2f33; border: 1px solid #3a3d42; color: #eee; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+      #status { color: #aaa; font-family: ui-monospace, monospace; }
+      label.lock { display: flex; gap: 6px; align-items: center; }
+    </style>
+  </head>
+  <body>
+    <canvas id="canvas"></canvas>
+    <div id="bar">
+      <label class="btn"><span id="open-label"></span><input id="file" type="file" accept=".ovz,.ovi" hidden /></label>
+      <label class="lock"><input id="lock" type="checkbox" /><span id="lock-label"></span></label>
+      <button id="vr" class="btn" hidden>VR</button>
+      <button id="ar" class="btn" hidden>AR</button>
+      <span id="status"></span>
+    </div>
+    <script type="module" src="/src/impostor-io/view.ts"></script>
+  </body>
+</html>

@@ -4,7 +4,9 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { SparkRenderer, SplatFileType, SplatMesh } from "@sparkjsdev/spark";
-import { fileUrl, type SceneFrame } from "../lib/api";
+import { fileUrl, host, type SceneFrame } from "../lib/api";
+import { ImpostorRenderer, type V3 } from "../lib/impostor/renderer";
+import { IMPOSTOR_FILES, type ImpostorSet } from "../lib/impostor/types";
 import { polarRange } from "../lib/share";
 import { useI18n } from "../i18n";
 import { fmtCount } from "../lib/format";
@@ -14,6 +16,8 @@ interface Props {
   /** `label` overrides the default label (e.g. exported file); `url`, the
    *  address derived from `path` (e.g. a blob generated in the browser). */
   splat: { path: string; iter: number | null; version: number; label?: string; url?: string } | null;
+  /** Impostor folder to draw instead of a splat (views.json, color.bin, depth.bin). */
+  impostor?: { path: string; version: number } | null;
   frame: SceneFrame | null;
   placeholder?: React.ReactNode;
   /** Click on a trajectory point: camera index in `frame.cameras`. */
@@ -114,6 +118,8 @@ interface Ctx {
   anchorGoal: THREE.Vector3 | null;
   /** The pivot was placed with the gizmo (it then follows pans too). */
   anchored: boolean;
+  /** Impostor drawn over the scene with raw WebGL2 on the same context. */
+  impostor: ImpostorRenderer | null;
 }
 
 // Extra frames after each change: cover orbit damping and Spark's async
@@ -146,7 +152,15 @@ function disposeTree(o: THREE.Object3D) {
   });
 }
 
-export function Viewer({ splat, frame, placeholder, onPickCamera, ref }: Props) {
+/** Reads an impostor folder through the host (OPFS on the web). */
+async function loadImpostor(dir: string): Promise<ImpostorSet> {
+  const [meta, color, depth] = await Promise.all(
+    [IMPOSTOR_FILES.meta, IMPOSTOR_FILES.color, IMPOSTOR_FILES.depth].map((f) => host.readBlob(`${dir}/${f}`)),
+  );
+  return { meta: JSON.parse(await meta.text()), color: new Uint8Array(await color.arrayBuffer()), depth: await depth.arrayBuffer() };
+}
+
+export function Viewer({ splat, impostor, frame, placeholder, onPickCamera, ref }: Props) {
   const { t, locale } = useI18n();
   const tv = t.viewer;
   const host = useRef<HTMLDivElement>(null);
@@ -299,6 +313,25 @@ export function Viewer({ splat, frame, placeholder, onPickCamera, ref }: Props) 
       }
     };
 
+    // The impostor works in COLMAP coordinates: world → clip is the camera's
+    // projection × view × the COLMAP → world alignment of `root`.
+    const toColmap = new THREE.Matrix4();
+    const vpMat = new THREE.Matrix4();
+    const eye = new THREE.Vector3();
+    const bufSize = new THREE.Vector2();
+    const drawImpostor = (imp: ImpostorRenderer) => {
+      root.updateMatrixWorld(true);
+      camera.updateMatrixWorld(true);
+      vpMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(root.matrixWorld);
+      toColmap.copy(root.matrixWorld).invert();
+      eye.copy(camera.position).applyMatrix4(toColmap);
+      renderer.getDrawingBufferSize(bufSize);
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      imp.draw(new Float32Array(vpMat.elements), [eye.x, eye.y, eye.z] as V3, { x: 0, y: 0, w: bufSize.x, h: bufSize.y }, null);
+      renderer.resetState();
+    };
+
     controls.addEventListener("change", invalidate);
     renderer.setAnimationLoop(() => {
       if (zoomPending) stepZoom();
@@ -307,9 +340,11 @@ export function Viewer({ splat, frame, placeholder, onPickCamera, ref }: Props) 
       if (dirty <= 0) return;
       dirty--;
       renderer.render(scene, camera);
+      const imp = ctx.current?.impostor;
+      if (imp) drawImpostor(imp);
     });
 
-    ctx.current = { renderer, scene, camera, controls, root, splatRoot, splatAligned: false, mesh: null, glb: null, path: null, hover: null, retouchPath: null, invalidate, pressed: new Set(), anchor, anchorGizmo: gizmo, anchorGoal: null, anchored: false };
+    ctx.current = { renderer, scene, camera, controls, root, splatRoot, splatAligned: false, mesh: null, glb: null, path: null, hover: null, retouchPath: null, invalidate, pressed: new Set(), anchor, anchorGizmo: gizmo, anchorGoal: null, anchored: false, impostor: null };
 
     // Camera point closest to the cursor, in screen pixels.
     const v = new THREE.Vector3();
@@ -386,6 +421,7 @@ export function Viewer({ splat, frame, placeholder, onPickCamera, ref }: Props) 
       gizmo.dispose();
       controls.dispose();
       ctx.current?.mesh?.dispose();
+      ctx.current?.impostor?.dispose();
       renderer.dispose();
       el.removeChild(renderer.domElement);
       ctx.current = null;
@@ -561,7 +597,7 @@ export function Viewer({ splat, frame, placeholder, onPickCamera, ref }: Props) 
         c.mesh.dispose();
         c.mesh = null;
         c.invalidate();
-        setHasMesh(false);
+        setHasMesh(!!c.impostor);
       }
       alignSplat(frameRef.current);
       return;
@@ -597,6 +633,43 @@ export function Viewer({ splat, frame, placeholder, onPickCamera, ref }: Props) 
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [splat?.path, splat?.version]);
+
+  // Loads the impostor (frames + depth) and draws it in place of a splat.
+  useEffect(() => {
+    const c = ctx.current;
+    if (!c) return;
+    const drop = () => {
+      c.impostor?.dispose();
+      c.impostor = null;
+      c.invalidate();
+    };
+    if (!impostor) {
+      if (c.impostor) {
+        drop();
+        if (!c.mesh && !c.glb) setHasMesh(false);
+      }
+      return;
+    }
+    let stale = false;
+    setLoading(true);
+    setLoadError(null);
+    loadImpostor(impostor.path)
+      .then((set) => {
+        if (stale || !ctx.current) return;
+        const r = new ImpostorRenderer(c.renderer.getContext() as WebGL2RenderingContext, set);
+        c.renderer.resetState();
+        drop();
+        c.impostor = r;
+        c.invalidate();
+        setHasMesh(true);
+      })
+      .catch((e) => !stale && setLoadError(String(e)))
+      .finally(() => !stale && setLoading(false));
+    return () => {
+      stale = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [impostor?.path, impostor?.version]);
 
   useImperativeHandle(
     ref,
@@ -869,6 +942,7 @@ export function Viewer({ splat, frame, placeholder, onPickCamera, ref }: Props) 
             {splat.label ?? (splat.iter != null ? tv.preview(splat.iter.toLocaleString(locale)) : tv.final)}
           </span>
         )}
+        {impostor && !splat && <span className="chip">{tv.impostor}</span>}
         {glbStats && <span className="chip">{tv.meshStats(fmtCount(glbStats.triangles), fmtCount(glbStats.vertices))}</span>}
         {loading && <span className="chip chip-pulse">{tv.loading}</span>}
         {loadError && <span className="chip chip-error">{tv.loadError(loadError)}</span>}
